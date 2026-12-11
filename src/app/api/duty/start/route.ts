@@ -145,36 +145,36 @@ export async function POST(req: NextRequest) {
       status: "active",
     });
 
-    // 7. Update LatestLocation tracking status & broadcast immediately
-    const finalCoords: [number, number] = startLocation
-      ? (startLocation.coordinates as [number, number])
-      : [81.0940, 6.1235];
+    // 7. Update LatestLocation tracking status & broadcast if real coordinates were provided
+    if (startLocation) {
+      const finalCoords = startLocation.coordinates as [number, number];
 
-    await LatestLocation.findOneAndUpdate(
-      { vehicleId: vehicle._id },
-      {
-        driverId: driver._id,
-        dutySessionId: dutySession._id,
+      await LatestLocation.findOneAndUpdate(
+        { vehicleId: vehicle._id },
+        {
+          driverId: driver._id,
+          dutySessionId: dutySession._id,
+          trackingStatus: "ONLINE",
+          lastAcceptedGpsTime: new Date(),
+          location: { type: "Point", coordinates: finalCoords },
+        },
+        { upsert: true }
+      );
+
+      broadcastVehicleLocation({
+        vehicleId: vehicle._id.toString(),
+        vehicleNumber: vehicle.vehicleNumber,
+        coordinates: finalCoords,
+        speed: 0,
+        heading: 0,
+        accuracy: 10,
+        timestamp: new Date().toISOString(),
         trackingStatus: "ONLINE",
-        lastAcceptedGpsTime: new Date(),
-        location: { type: "Point", coordinates: finalCoords },
-      },
-      { upsert: true }
-    );
-
-    broadcastVehicleLocation({
-      vehicleId: vehicle._id.toString(),
-      vehicleNumber: vehicle.vehicleNumber,
-      coordinates: finalCoords,
-      speed: 0,
-      heading: 0,
-      accuracy: 10,
-      timestamp: new Date().toISOString(),
-      trackingStatus: "ONLINE",
-      dutyStatus: "DUTY_ACTIVE",
-      driverId: driver._id.toString(),
-      driverName: driverName || auth.user.fullName,
-    });
+        dutyStatus: "DUTY_ACTIVE",
+        driverId: driver._id.toString(),
+        driverName: driverName || auth.user.fullName,
+      });
+    }
 
     // 8. Audit Log
     await AuditLog.create({

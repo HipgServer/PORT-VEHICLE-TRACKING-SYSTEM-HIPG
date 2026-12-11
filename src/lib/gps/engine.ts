@@ -34,7 +34,7 @@ export class GPSTrackingEngine {
       driverId: config.driverId,
       dutySessionId: config.dutySessionId,
       deviceId: config.deviceId || "PWA-BROWSER-GPS",
-      maxAccuracyMeters: config.maxAccuracyMeters ?? 200,
+      maxAccuracyMeters: config.maxAccuracyMeters ?? 2500,
       movingIntervalMs: config.movingIntervalMs ?? 4000,
       idleIntervalMs: config.idleIntervalMs ?? 15000,
       parkedIntervalMs: config.parkedIntervalMs ?? 30000,
@@ -63,6 +63,21 @@ export class GPSTrackingEngine {
       this.isRunning = true;
       this.setStatus("TRACKING_ACTIVE");
 
+      // Immediately acquire first fix (with low-accuracy fallback if high-accuracy times out)
+      navigator.geolocation.getCurrentPosition(
+        (pos) => this.handleGeolocationSuccess(pos),
+        (err) => {
+          if (err.code !== err.PERMISSION_DENIED) {
+            navigator.geolocation.getCurrentPosition(
+              (pos) => this.handleGeolocationSuccess(pos),
+              () => {},
+              { enableHighAccuracy: false, maximumAge: 10000, timeout: 10000 }
+            );
+          }
+        },
+        { enableHighAccuracy: true, maximumAge: 0, timeout: 8000 }
+      );
+
       // Start Geolocation watchPosition
       this.watchId = navigator.geolocation.watchPosition(
         (pos) => this.handleGeolocationSuccess(pos),
@@ -70,7 +85,7 @@ export class GPSTrackingEngine {
         {
           enableHighAccuracy: true,
           maximumAge: 0,
-          timeout: 10000,
+          timeout: 12000,
         }
       );
 
@@ -148,8 +163,10 @@ export class GPSTrackingEngine {
 
     const speedKmh = coords.speed != null && !isNaN(coords.speed) ? coords.speed * 3.6 : 0;
     const isMoving = speedKmh > 1.5 || distanceMoved >= 5;
+    const hasMuchBetterAccuracy =
+      this.lastLocation != null && coords.accuracy < this.lastLocation.accuracy * 0.5;
     const requiredInterval =
-      this.lastSampledTime === 0
+      this.lastSampledTime === 0 || hasMuchBetterAccuracy
         ? 0
         : isMoving
         ? this.config.movingIntervalMs
@@ -220,10 +237,19 @@ export class GPSTrackingEngine {
         this.setStatus("GPS_PERMISSION_DENIED", "User denied GPS location access");
         break;
       case error.POSITION_UNAVAILABLE:
-        this.setStatus("GPS_UNAVAILABLE", "GPS satellite signal unavailable");
-        break;
       case error.TIMEOUT:
-        // Timeout is transient - don't crash
+        // Fallback to network/Wi-Fi geolocation if high-accuracy GPS is unavailable/timed out
+        if (this.isRunning && typeof navigator !== "undefined" && navigator.geolocation) {
+          navigator.geolocation.getCurrentPosition(
+            (pos) => this.handleGeolocationSuccess(pos),
+            () => {
+              if (error.code === error.POSITION_UNAVAILABLE) {
+                this.setStatus("GPS_UNAVAILABLE", "GPS satellite signal unavailable");
+              }
+            },
+            { enableHighAccuracy: false, maximumAge: 10000, timeout: 10000 }
+          );
+        }
         break;
       default:
         this.setStatus("GPS_UNAVAILABLE", error.message);

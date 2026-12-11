@@ -29,7 +29,7 @@ export interface ValidationResult {
 
 export function validateGpsPayload(
   payload: unknown,
-  maxAccuracyMeters: number = 200,
+  maxAccuracyMeters: number = 2500,
   lastAcceptedTimestamp?: Date | null
 ): ValidationResult {
   const parsed = GpsPayloadSchema.safeParse(payload);

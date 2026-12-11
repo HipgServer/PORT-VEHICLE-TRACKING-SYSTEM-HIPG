@@ -116,7 +116,7 @@ export async function processGpsRecord(rawPayload: any): Promise<ProcessingResul
 
   // 5. Retrieve System Accuracy & Policy Settings
   const maxAccuracySetting = await SystemSetting.findOne({ key: "GPS_MIN_ACCURACY_METERS" });
-  const maxAccuracy = Math.max(maxAccuracySetting?.value ?? 200, 200);
+  const maxAccuracy = Math.max(maxAccuracySetting?.value ?? 2500, 2500);
 
   // Retrieve current latest location for timestamp validation
   const existingLatest = await LatestLocation.findOne({ vehicleId: vehicle._id });

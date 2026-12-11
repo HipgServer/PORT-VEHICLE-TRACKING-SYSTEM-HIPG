@@ -378,7 +378,8 @@ export function PortMap({
     }
   }, [mapLoaded, vehicles, selectedVehicleId, onSelectVehicle]);
 
-  // 5. Pan smoothly when selectedVehicleId changes
+  // 5. Pan smoothly when selectedVehicleId changes or its real coordinates arrive/move
+  const lastPannedRef = useRef<{ id: string; lng: number; lat: number } | null>(null);
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !selectedVehicleId) return;
@@ -388,14 +389,22 @@ export function PortMap({
     const lat = selected?.latitude ?? selected?.lastLatitude;
 
     if (lng != null && lat != null) {
-      map.flyTo({
-        center: [lng, lat],
-        zoom: Math.max(map.getZoom(), 15.8),
-        essential: true,
-        duration: 800,
-      });
+      const prev = lastPannedRef.current;
+      const isNewSelection = !prev || prev.id !== selectedVehicleId;
+      const movedFar =
+        prev && (Math.abs(prev.lng - lng) > 0.002 || Math.abs(prev.lat - lat) > 0.002);
+
+      if (isNewSelection || movedFar) {
+        lastPannedRef.current = { id: selectedVehicleId, lng, lat };
+        map.flyTo({
+          center: [lng, lat],
+          zoom: Math.max(map.getZoom(), 15.8),
+          essential: true,
+          duration: 800,
+        });
+      }
     }
-  }, [selectedVehicleId]);
+  }, [selectedVehicleId, vehicles]);
 
   const handleZoomIn = () => mapRef.current?.zoomIn({ duration: 300 });
   const handleZoomOut = () => mapRef.current?.zoomOut({ duration: 300 });

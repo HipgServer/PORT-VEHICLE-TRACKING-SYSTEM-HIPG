@@ -188,23 +188,40 @@ export function DriverDutyController({
     setErrorMsg("");
 
     try {
-      // Obtain GPS coordinates
-      let lat = parseFloat(process.env.NEXT_PUBLIC_DEFAULT_LAT || "6.1235");
-      let lng = parseFloat(process.env.NEXT_PUBLIC_DEFAULT_LNG || "81.0940");
+      // Obtain real device GPS coordinates (High Accuracy first, then Network/Wi-Fi fallback)
+      let lat: number | undefined;
+      let lng: number | undefined;
 
-      if (navigator.geolocation) {
-        try {
-          const pos: GeolocationPosition = await new Promise((res, rej) =>
+      if (typeof navigator !== "undefined" && navigator.geolocation) {
+        const getPos = (highAccuracy: boolean, timeoutMs: number) =>
+          new Promise<GeolocationPosition>((res, rej) =>
             navigator.geolocation.getCurrentPosition(res, rej, {
-              enableHighAccuracy: true,
-              timeout: 6000,
+              enableHighAccuracy: highAccuracy,
+              maximumAge: 0,
+              timeout: timeoutMs,
             })
           );
+
+        try {
+          const pos = await getPos(true, 8000);
           lat = pos.coords.latitude;
           lng = pos.coords.longitude;
           setHasGpsPermission(true);
-        } catch (e: any) {
-          console.warn("Using fallback coordinate while acquiring hardware fix:", e);
+        } catch (err: any) {
+          if (err?.code === 1) {
+            setHasGpsPermission(false);
+            throw new Error(
+              "Location permission denied. Please allow Location access in your browser to track your real position."
+            );
+          }
+          try {
+            const fallbackPos = await getPos(false, 8000);
+            lat = fallbackPos.coords.latitude;
+            lng = fallbackPos.coords.longitude;
+            setHasGpsPermission(true);
+          } catch {
+            // Engine will keep trying via watchPosition right after duty starts
+          }
         }
       }
 
@@ -212,7 +229,7 @@ export function DriverDutyController({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          perryNo: perryNo.trim().toUpperCase(),
+          ferryNo: perryNo.trim().toUpperCase(),
           driverName: driverName.trim(),
           latitude: lat,
           longitude: lng,
