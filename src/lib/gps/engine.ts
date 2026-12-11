@@ -28,6 +28,7 @@ export class GPSTrackingEngine {
   private isUploading: boolean = false;
   private suspensionTimer: any = null;
   private activePollTimer: any = null;
+  private wakeLock: any = null;
 
   constructor(config: GpsEngineConfig) {
     this.config = {
@@ -63,6 +64,9 @@ export class GPSTrackingEngine {
     try {
       this.isRunning = true;
       this.setStatus("TRACKING_ACTIVE");
+
+      // Request Screen Wake Lock so the phone stays awake during duty
+      this.requestWakeLock();
 
       // Immediately acquire first fix (with low-accuracy fallback if high-accuracy times out)
       navigator.geolocation.getCurrentPosition(
@@ -133,6 +137,8 @@ export class GPSTrackingEngine {
       clearInterval(this.activePollTimer);
       this.activePollTimer = null;
     }
+
+    this.releaseWakeLock();
 
     this.setStatus("DUTY_ENDED");
   }
@@ -276,36 +282,23 @@ export class GPSTrackingEngine {
   }
 
   /**
-   * Handles document lifecycle events according to Requirement 6:
-   * document.visibilityState, visibilitychange, pageshow, pagehide, online, offline
+   * Handles document lifecycle events:
+   * Keep tracking running in the background even when tab/app is minimized or switched.
+   * Only stop when the driver explicitly logs out or ends duty.
    */
   private attachLifecycleListeners(): void {
     document.addEventListener("visibilitychange", async () => {
-      if (document.visibilityState === "hidden") {
-        // Allow a 15-second grace period before marking interrupted (e.g. quick app switch or notification check)
-        if (this.suspensionTimer) clearTimeout(this.suspensionTimer);
-        this.suspensionTimer = setTimeout(() => {
-          this.handleApplicationSuspended("Browser visibility changed to hidden");
-        }, 15000);
-      } else if (document.visibilityState === "visible") {
-        if (this.suspensionTimer) {
-          clearTimeout(this.suspensionTimer);
-          this.suspensionTimer = null;
-        }
+      if (document.visibilityState === "visible" && this.isRunning) {
+        this.requestWakeLock();
         await this.handleApplicationResumed("Browser visibility restored to active");
       }
     });
 
-    window.addEventListener("pagehide", () => {
-      this.handleApplicationSuspended("Page navigating away or backgrounded");
-    });
-
     window.addEventListener("pageshow", async () => {
-      if (this.suspensionTimer) {
-        clearTimeout(this.suspensionTimer);
-        this.suspensionTimer = null;
+      if (this.isRunning) {
+        this.requestWakeLock();
+        await this.handleApplicationResumed("Page reopened");
       }
-      await this.handleApplicationResumed("Page reopened");
     });
 
     window.addEventListener("offline", () => {
@@ -316,6 +309,27 @@ export class GPSTrackingEngine {
       this.setStatus("TRACKING_ACTIVE", "Network connectivity restored");
       this.triggerUploadNow();
     });
+  }
+
+  private async requestWakeLock(): Promise<void> {
+    try {
+      if (typeof navigator !== "undefined" && "wakeLock" in navigator) {
+        this.wakeLock = await (navigator as any).wakeLock.request("screen");
+      }
+    } catch {
+      // Wake Lock may be unavailable on some browsers or battery saver modes
+    }
+  }
+
+  private async releaseWakeLock(): Promise<void> {
+    try {
+      if (this.wakeLock) {
+        await this.wakeLock.release();
+        this.wakeLock = null;
+      }
+    } catch {
+      // Ignore release errors
+    }
   }
 
   /**

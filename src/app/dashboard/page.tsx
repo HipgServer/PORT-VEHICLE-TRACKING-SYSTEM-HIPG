@@ -533,7 +533,12 @@ export default function DashboardPage() {
                   v.trackingStatus === "TRACKING_INTERRUPTED" || v.dutyStatus === "DUTY_INTERRUPTED";
 
                 let badgeClass = "bg-slate-100 text-slate-600";
-                let badgeLabel = "Idle";
+                let badgeLabel =
+                  v.trackingStatus === "OFFLINE"
+                    ? "Offline"
+                    : v.dutyStatus === "NOT_ON_DUTY"
+                    ? "Off Duty"
+                    : "Idle";
                 let iconBg = "bg-slate-100 text-slate-600";
 
                 if (v.trackingStatus === "ONLINE") {
