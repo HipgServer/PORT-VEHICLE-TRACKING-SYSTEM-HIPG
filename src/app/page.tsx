@@ -12,16 +12,9 @@ export default async function HomePage() {
     const payload = verifyToken(token);
     if (payload?.role === "driver") {
       redirect("/driver");
-    } else if (
-      payload?.role === "admin" ||
-      payload?.role === "supervisor" ||
-      payload?.role === "operator"
-    ) {
-      redirect("/dashboard");
     }
   }
 
-  // Default to Driver Login on first launch
+  // Directly load the Driver Login page by default
   redirect("/login");
 }
-

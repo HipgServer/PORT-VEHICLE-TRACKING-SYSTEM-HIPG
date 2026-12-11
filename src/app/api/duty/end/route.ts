@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { authenticateRequest } from "@/lib/auth/middleware";
 import { connectDB } from "@/lib/db/connection";
 import { Vehicle, Driver, DutySession, LatestLocation, AuditLog } from "@/lib/db/models";
+import { broadcastVehicleStatus } from "@/lib/socket/server";
 import { Types } from "mongoose";
 
 export const dynamic = "force-dynamic";
@@ -64,7 +65,7 @@ export async function POST(req: NextRequest) {
       assignedDriverId: null,
     });
 
-    // 4. Update LatestLocation to NOT_ON_DUTY
+    // 4. Update LatestLocation to NOT_ON_DUTY and broadcast removal from live map
     await LatestLocation.findOneAndUpdate(
       { vehicleId: dutySession.vehicleId },
       {
@@ -72,6 +73,13 @@ export async function POST(req: NextRequest) {
         dutySessionId: null,
       }
     );
+
+    broadcastVehicleStatus({
+      vehicleId: dutySession.vehicleId.toString(),
+      trackingStatus: "NOT_ON_DUTY",
+      dutyStatus: "NOT_ON_DUTY",
+      lastSeen: endTime.toISOString(),
+    });
 
     // 5. Audit Log
     await AuditLog.create({

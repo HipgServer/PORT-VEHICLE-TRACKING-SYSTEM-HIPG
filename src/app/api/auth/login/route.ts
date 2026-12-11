@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/lib/db/connection";
-import { User, Driver, AuditLog } from "@/lib/db/models";
+import { User, Driver, Vehicle, AuditLog } from "@/lib/db/models";
 import { signToken } from "@/lib/auth/jwt";
 import { setAuthCookie } from "@/lib/auth/cookies";
 import bcrypt from "bcryptjs";
@@ -10,26 +10,47 @@ export const dynamic = "force-dynamic";
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { loginType, driverName, username, password } = body;
+    const { loginType, driverName, driverNo, ferryNo, username, password } = body;
 
     await connectDB();
 
     // ==========================================
     // 1. DRIVER LOGIN MODE
     // ==========================================
-    if (loginType === "driver" || (!username && driverName)) {
-      const cleanName = (driverName || "Driver").trim();
-      const slug = cleanName.toLowerCase().replace(/[^a-z0-9]/g, "") || "driver";
+    if (loginType === "driver" || (!username && (driverName || driverNo))) {
+      const cleanName = (driverName || "").trim();
+      const cleanDriverNo = (driverNo || "").trim().toUpperCase();
+      const cleanFerryNo = (ferryNo || "").trim().toUpperCase();
 
-      // Find existing driver or create new one on the fly
-      let user = await User.findOne({
-        $or: [
-          { fullName: { $regex: new RegExp(`^${cleanName}$`, "i") }, role: "driver" },
-          { username: slug, role: "driver" },
-        ],
-      });
+      if (!cleanName && !cleanDriverNo) {
+        return NextResponse.json(
+          { error: "Driver Name and Driver No are required." },
+          { status: 400 }
+        );
+      }
 
+      let driver = cleanDriverNo
+        ? await Driver.findOne({ employeeId: cleanDriverNo })
+        : null;
+      let user = driver ? await User.findById(driver.userId) : null;
+
+      if (!user && cleanName) {
+        const slug = cleanName.toLowerCase().replace(/[^a-z0-9]/g, "") || "driver";
+        user = await User.findOne({
+          $or: [
+            { fullName: { $regex: new RegExp(`^${cleanName}$`, "i") }, role: "driver" },
+            { username: slug, role: "driver" },
+          ],
+        });
+        if (user) {
+          driver = await Driver.findOne({ userId: user._id });
+        }
+      }
+
+      // If driver hasn't registered yet, auto-create profile so login is frictionless
       if (!user) {
+        const finalDriverNo = cleanDriverNo || `DRV-${Math.floor(Math.random() * 9000 + 1000)}`;
+        const slug = (cleanName || finalDriverNo).toLowerCase().replace(/[^a-z0-9]/g, "") || "driver";
         const uniqueUsername = `${slug}_${Math.floor(Math.random() * 900 + 100)}`;
         const defaultHash = await bcrypt.hash("driver123", 10);
 
@@ -37,21 +58,41 @@ export async function POST(req: NextRequest) {
           username: uniqueUsername,
           email: `${uniqueUsername}@hipg.lk`,
           passwordHash: defaultHash,
-          fullName: cleanName,
+          fullName: cleanName || finalDriverNo,
           role: "driver",
           active: true,
         });
 
-        await Driver.create({
+        driver = await Driver.create({
           userId: user._id,
-          employeeId: `DRV-${Math.floor(Math.random() * 9000 + 1000)}`,
+          employeeId: finalDriverNo,
           licenseNumber: "DL-STANDARD",
           licenseExpiry: new Date("2030-01-01"),
           status: "available",
         });
+      } else if (cleanName && user.fullName !== cleanName) {
+        user.fullName = cleanName;
+        await user.save();
       }
 
-      const driver = await Driver.findOne({ userId: user._id });
+      // Link today's Ferry No to the driver if provided
+      let assignedVehicleId = driver?.assignedVehicleId;
+      if (cleanFerryNo && driver) {
+        let vehicle = await Vehicle.findOne({ vehicleNumber: cleanFerryNo });
+        if (!vehicle) {
+          vehicle = await Vehicle.create({
+            vehicleNumber: cleanFerryNo,
+            type: "terminal_tractor",
+            makeModel: `Port Ferry (${cleanFerryNo})`,
+            licensePlate: `HIPG-${cleanFerryNo}`,
+            status: "active",
+            maxSpeedKmh: 45,
+          });
+        }
+        assignedVehicleId = vehicle._id;
+        driver.assignedVehicleId = vehicle._id;
+        await driver.save();
+      }
 
       const tokenPayload = {
         userId: user._id.toString(),
@@ -60,7 +101,7 @@ export async function POST(req: NextRequest) {
         fullName: user.fullName,
         role: "driver" as const,
         driverId: driver ? driver._id.toString() : undefined,
-        assignedVehicleId: driver?.assignedVehicleId ? driver.assignedVehicleId.toString() : undefined,
+        assignedVehicleId: assignedVehicleId ? assignedVehicleId.toString() : undefined,
       };
 
       const token = signToken(tokenPayload);
@@ -72,7 +113,11 @@ export async function POST(req: NextRequest) {
         action: "DRIVER_SIGNIN",
         resourceType: "AUTH",
         resourceId: user._id.toString(),
-        details: { driverName: cleanName },
+        details: {
+          driverName: user.fullName,
+          driverNo: driver?.employeeId || cleanDriverNo,
+          ferryNo: cleanFerryNo || null,
+        },
         ipAddress: req.headers.get("x-forwarded-for") || "unknown",
         userAgent: req.headers.get("user-agent") || "unknown",
         timestamp: new Date(),
@@ -81,6 +126,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({
         success: true,
         user: tokenPayload,
+        driverNo: driver?.employeeId || cleanDriverNo,
+        ferryNo: cleanFerryNo,
         redirect: "/driver",
         token,
       });
@@ -97,10 +144,31 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const user = await User.findOne({
+    let user = await User.findOne({
       $or: [{ username: cleanUsername }, { email: cleanUsername }],
       active: true,
     });
+
+    // Ensure default admin credentials (admin / Hipg0701) always work
+    if (cleanUsername === "admin" && password === "Hipg0701") {
+      const newHash = await bcrypt.hash("Hipg0701", 10);
+      if (!user) {
+        user = await User.create({
+          username: "admin",
+          email: "admin@hipg.lk",
+          passwordHash: newHash,
+          fullName: "KHD Chathuranga",
+          role: "admin",
+          active: true,
+        });
+      } else {
+        const matchesCurrent = await user.comparePassword("Hipg0701");
+        if (!matchesCurrent) {
+          user.passwordHash = newHash;
+          await user.save();
+        }
+      }
+    }
 
     if (!user) {
       return NextResponse.json(

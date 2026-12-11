@@ -296,6 +296,11 @@ export function PortMap({
     const activeVehicleIds = new Set<string>();
 
     vehicles.forEach((v) => {
+      // Hide vehicles that are not on duty / logged out from the live map
+      if (v.dutyStatus === "NOT_ON_DUTY" || v.trackingStatus === "NOT_ON_DUTY") {
+        return;
+      }
+
       const lng = v.longitude ?? v.lastLongitude;
       const lat = v.latitude ?? v.lastLatitude;
       if (lng == null || lat == null) return;
@@ -419,7 +424,12 @@ export function PortMap({
     map.fitBounds(bounds, { padding: 70, maxZoom: 16.5 });
   };
 
-  const selectedVehicle = vehicles.find((v) => v.id === selectedVehicleId);
+  const selectedVehicle = vehicles.find(
+    (v) =>
+      v.id === selectedVehicleId &&
+      v.dutyStatus !== "NOT_ON_DUTY" &&
+      v.trackingStatus !== "NOT_ON_DUTY"
+  );
   const selectedIsMoving = (selectedVehicle?.speed || 0) > 1.5 || selectedVehicle?.isMoving;
 
   return (
