@@ -95,8 +95,8 @@ export default function HistoryPage() {
             <HistoryTrackViewer
               vehicleId={selectedVehicle.id}
               vehicleNumber={selectedVehicle.vehicleNumber}
-              onPointsLoaded={(pts) => setBreadcrumbTrail(pts)}
-              onCurrentPointChange={(pt) => setActivePoint(pt)}
+              onPointsLoaded={setBreadcrumbTrail}
+              onCurrentPointChange={setActivePoint}
             />
           )}
         </div>

@@ -51,22 +51,24 @@ export function HistoryTrackViewer({
     let timer: any;
     if (isPlaying && points.length > 0) {
       timer = setInterval(() => {
-        setCurrentIndex((prev) => {
-          if (prev >= points.length - 1) {
-            setIsPlaying(false);
-            return prev;
-          }
-          const next = prev + 1;
-          if (onCurrentPointChange) onCurrentPointChange(points[next]);
-          return next;
-        });
+        setCurrentIndex((prev) => (prev >= points.length - 1 ? prev : prev + 1));
       }, 500 / playbackSpeed);
     }
 
     return () => {
       if (timer) clearInterval(timer);
     };
-  }, [isPlaying, points, playbackSpeed, onCurrentPointChange]);
+  }, [isPlaying, points.length, playbackSpeed]);
+
+  useEffect(() => {
+    if (points.length === 0) return;
+    if (isPlaying && currentIndex >= points.length - 1) {
+      setIsPlaying(false);
+    }
+    if (onCurrentPointChange && points[currentIndex]) {
+      onCurrentPointChange(points[currentIndex]);
+    }
+  }, [currentIndex, points, isPlaying, onCurrentPointChange]);
 
   const currentPoint = points[currentIndex];
 
