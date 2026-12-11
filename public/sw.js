@@ -1,11 +1,11 @@
 /**
- * Port Vehicle Tracking System (Peri Tracker) - Progressive Web Application Service Worker
- * Version: v1.0.0
+ * Port Vehicle Tracking System (Ferry Tracker) - Progressive Web Application Service Worker
+ * Version: v1.0.4
  */
 
-const CACHE_VERSION = "peri-v1.0.2";
-const STATIC_CACHE_NAME = `peri-static-${CACHE_VERSION}`;
-const DYNAMIC_CACHE_NAME = `peri-dynamic-${CACHE_VERSION}`;
+const CACHE_VERSION = "ferry-v1.0.4";
+const STATIC_CACHE_NAME = `ferry-static-${CACHE_VERSION}`;
+const DYNAMIC_CACHE_NAME = `ferry-dynamic-${CACHE_VERSION}`;
 
 // Pre-cached core static assets for offline functionality
 const PRECACHE_ASSETS = [
@@ -95,7 +95,11 @@ self.addEventListener("fetch", (event) => {
           return networkResponse;
         })
         .catch(() => {
-          return caches.match(request);
+          return caches.match(request).then(
+            (cachedResponse) =>
+              cachedResponse ||
+              new Response("", { status: 408, statusText: "Network unavailable" })
+          );
         })
     );
     return;
@@ -136,7 +140,18 @@ self.addEventListener("fetch", (event) => {
         })
         .catch(() => {
           return caches.match("/offline").then((offlinePage) => {
-            return offlinePage || caches.match("/");
+            if (offlinePage) {
+              return offlinePage;
+            }
+            return caches.match("/").then((rootPage) => {
+              return (
+                rootPage ||
+                new Response("Offline - Network unavailable", {
+                  status: 503,
+                  headers: { "Content-Type": "text/plain" },
+                })
+              );
+            });
           });
         })
     );

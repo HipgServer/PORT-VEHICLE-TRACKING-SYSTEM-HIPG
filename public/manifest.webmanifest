@@ -1,6 +1,6 @@
 {
-  "name": "Port Vehicle & Yard Tracking Management System",
-  "short_name": "Peri Tracker",
+  "name": "Ferry Tracker - Port Vehicle & Yard Tracking",
+  "short_name": "Ferry Tracker",
   "description": "Unified Port Vehicle & Yard Tracking Management System for Hambantota International Port",
   "start_url": "/",
   "display": "standalone",

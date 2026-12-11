@@ -81,7 +81,7 @@ export function VehicleTable({
                   <Truck className="w-8 h-8 mx-auto mb-2 opacity-40 text-sky-400" />
                   <p className="text-sm font-semibold text-slate-300">No Vehicles Active on Duty</p>
                   <p className="text-xs text-slate-500 mt-1">
-                    When an operator or driver starts tracking with their Perry No, their live telemetry will appear here.
+                    When an operator or driver starts tracking with their Ferry No, their live telemetry will appear here.
                   </p>
                 </td>
               </tr>

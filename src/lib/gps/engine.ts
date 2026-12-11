@@ -34,10 +34,10 @@ export class GPSTrackingEngine {
       driverId: config.driverId,
       dutySessionId: config.dutySessionId,
       deviceId: config.deviceId || "PWA-BROWSER-GPS",
-      maxAccuracyMeters: config.maxAccuracyMeters ?? 50,
-      movingIntervalMs: config.movingIntervalMs ?? 5000,
-      idleIntervalMs: config.idleIntervalMs ?? 30000,
-      parkedIntervalMs: config.parkedIntervalMs ?? 60000,
+      maxAccuracyMeters: config.maxAccuracyMeters ?? 200,
+      movingIntervalMs: config.movingIntervalMs ?? 4000,
+      idleIntervalMs: config.idleIntervalMs ?? 15000,
+      parkedIntervalMs: config.parkedIntervalMs ?? 30000,
       onStatusChange: config.onStatusChange || (() => {}),
       onLocationSampled: config.onLocationSampled || (() => {}),
       onPendingQueueCountChange: config.onPendingQueueCountChange || (() => {}),
@@ -69,7 +69,7 @@ export class GPSTrackingEngine {
         (err) => this.handleGeolocationError(err),
         {
           enableHighAccuracy: true,
-          maximumAge: 2000,
+          maximumAge: 0,
           timeout: 10000,
         }
       );
@@ -130,23 +130,56 @@ export class GPSTrackingEngine {
       return; // Reject impossible coordinate readings
     }
 
-    // 2. Accuracy validation
+    // 2. Accuracy validation (allow up to configured threshold, default 200m)
     if (coords.accuracy > this.config.maxAccuracyMeters) {
-      // Inaccurate reading (> 50m) - skip sampling
+      // Inaccurate reading - skip sampling
       return;
     }
 
-    // 3. Sampling Policy Rate Throttling
-    const speedKmh = coords.speed != null ? coords.speed * 3.6 : 0;
-    const isMoving = speedKmh > 2.0;
-    const requiredInterval = isMoving
-      ? this.config.movingIntervalMs
-      : coords.speed === 0
-      ? this.config.parkedIntervalMs
-      : this.config.idleIntervalMs;
+    // 3. Sampling Policy Rate Throttling & Movement Detection
+    const distanceMoved = this.lastLocation
+      ? this.getDistanceMeters(
+          this.lastLocation.latitude,
+          this.lastLocation.longitude,
+          coords.latitude,
+          coords.longitude
+        )
+      : 0;
+
+    const speedKmh = coords.speed != null && !isNaN(coords.speed) ? coords.speed * 3.6 : 0;
+    const isMoving = speedKmh > 1.5 || distanceMoved >= 5;
+    const requiredInterval =
+      this.lastSampledTime === 0
+        ? 0
+        : isMoving
+        ? this.config.movingIntervalMs
+        : coords.speed === 0
+        ? this.config.parkedIntervalMs
+        : this.config.idleIntervalMs;
 
     if (now - this.lastSampledTime < requiredInterval) {
       return; // Throttled: do not sample yet
+    }
+
+    // Compute heading from movement if browser didn't provide one
+    let computedHeading =
+      coords.heading != null && !isNaN(coords.heading) ? Math.round(coords.heading) : 0;
+    if ((coords.heading == null || isNaN(coords.heading)) && this.lastLocation && distanceMoved >= 3) {
+      computedHeading = this.computeBearing(
+        this.lastLocation.latitude,
+        this.lastLocation.longitude,
+        coords.latitude,
+        coords.longitude
+      );
+    }
+
+    // Compute speed from distance/time if browser speed is null
+    let computedSpeedKmh = speedKmh;
+    if ((coords.speed == null || isNaN(coords.speed)) && this.lastLocation && this.lastSampledTime > 0 && distanceMoved >= 3) {
+      const dtHours = (now - this.lastSampledTime) / 3600000;
+      if (dtHours > 0) {
+        computedSpeedKmh = Math.min(80, (distanceMoved / 1000) / dtHours);
+      }
     }
 
     this.lastSampledTime = now;
@@ -162,8 +195,8 @@ export class GPSTrackingEngine {
       latitude: coords.latitude,
       longitude: coords.longitude,
       accuracy: Math.round(coords.accuracy * 10) / 10,
-      speed: coords.speed != null ? Math.round(coords.speed * 3.6 * 10) / 10 : 0,
-      heading: coords.heading != null ? Math.round(coords.heading) : 0,
+      speed: Math.round(computedSpeedKmh * 10) / 10,
+      heading: computedHeading,
       timestamp: new Date(position.timestamp).toISOString(),
       localCreationTimestamp: new Date().toISOString(),
       uploadStatus: "pending",
@@ -394,6 +427,28 @@ export class GPSTrackingEngine {
 
   public getStatus(): TrackingStatus {
     return this.currentStatus;
+  }
+
+  private getDistanceMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
+    const R = 6371000;
+    const toRad = (deg: number) => (deg * Math.PI) / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLon = toRad(lon2 - lon1);
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  private computeBearing(lat1: number, lon1: number, lat2: number, lon2: number): number {
+    const toRad = (deg: number) => (deg * Math.PI) / 180;
+    const toDeg = (rad: number) => (rad * 180) / Math.PI;
+    const dLon = toRad(lon2 - lon1);
+    const y = Math.sin(dLon) * Math.cos(toRad(lat2));
+    const x =
+      Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) -
+      Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(dLon);
+    return Math.round((toDeg(Math.atan2(y, x)) + 360) % 360);
   }
 }
 

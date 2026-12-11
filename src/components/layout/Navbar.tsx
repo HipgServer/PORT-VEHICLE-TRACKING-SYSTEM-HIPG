@@ -4,35 +4,37 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, useEffect } from "react";
 import {
+  LayoutDashboard,
   Map,
-  Truck,
-  Layers,
   History,
   FileText,
   LogOut,
-  User,
-  Radio,
   Menu,
   X,
   Compass,
+  Bell,
+  Ship,
+  Truck,
+  ChevronDown,
 } from "lucide-react";
 
 interface NavbarProps {
   socketConnected?: boolean;
+  children?: React.ReactNode;
 }
 
-export function Navbar({ socketConnected = false }: NavbarProps) {
+export function Navbar({ socketConnected = true, children }: NavbarProps) {
   const pathname = usePathname();
   const router = useRouter();
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [lastUpdateTime, setLastUpdateTime] = useState<string>("");
 
-  // Hide Navbar completely on Driver screen and Login screen to prevent map access
-  if (pathname === "/login" || pathname === "/driver") {
-    return null;
-  }
+  const isHiddenRoute = pathname === "/login" || pathname === "/driver";
 
   useEffect(() => {
+    if (isHiddenRoute) return;
+
     fetch("/api/auth/me")
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
@@ -41,7 +43,23 @@ export function Navbar({ socketConnected = false }: NavbarProps) {
         }
       })
       .catch(() => {});
-  }, [pathname]);
+  }, [pathname, isHiddenRoute]);
+
+  useEffect(() => {
+    const updateClock = () => {
+      const now = new Date();
+      setLastUpdateTime(
+        now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false })
+      );
+    };
+    updateClock();
+    const timer = setInterval(updateClock, 5000);
+    return () => clearInterval(timer);
+  }, []);
+
+  if (isHiddenRoute) {
+    return <main className="flex-1 flex flex-col min-h-screen bg-slate-950 text-slate-100">{children}</main>;
+  }
 
   const handleLogout = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -50,50 +68,46 @@ export function Navbar({ socketConnected = false }: NavbarProps) {
 
   const isDriver = currentUser?.role === "driver";
   const navLinks = isDriver
-    ? [{ label: "Driver Duty Tracking", href: "/driver", icon: Compass }]
+    ? [{ label: "Driver Tracking", href: "/driver", icon: Compass }]
     : [
-        { label: "Live Dashboard", href: "/dashboard", icon: Map },
-        { label: "Driver Tracking", href: "/driver", icon: Compass },
-        { label: "Port Yards", href: "/yards", icon: Layers },
+        { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
+        { label: "Yard Map", href: "/yards", icon: Map },
         { label: "History Trail", href: "/history", icon: History },
         { label: "Audit Logs", href: "/audit", icon: FileText },
+        { label: "Driver Mode", href: "/driver", icon: Compass },
       ];
 
-  return (
-    <nav className="bg-slate-900 border-b border-slate-800 text-white sticky top-0 z-40">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16">
-          {/* Brand */}
-          <div className="flex items-center space-x-3">
-            <Link href="/dashboard" className="flex items-center space-x-2.5">
-              <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-sky-600 to-blue-700 flex items-center justify-center shadow-lg shadow-sky-950">
-                <Truck className="w-5 h-5 text-white" />
-              </div>
-              <div>
-                <span className="font-extrabold text-base tracking-tight text-white block leading-tight">
-                  PERI TRACKER
-                </span>
-                <span className="text-[10px] text-sky-400 font-mono tracking-wider block">
-                  HAMBANTOTA PORT (HIPG)
-                </span>
-              </div>
-            </Link>
+  const initials = currentUser?.fullName
+    ? currentUser.fullName
+        .split(" ")
+        .map((n: string) => n[0])
+        .join("")
+        .toUpperCase()
+        .slice(0, 2)
+    : "FT";
 
-            {/* Socket Stream Status Badge */}
-            <div className="hidden md:flex items-center space-x-1.5 ml-4 px-2 py-0.5 rounded-full bg-slate-800/80 border border-slate-700 text-[10px] font-semibold">
-              <span
-                className={`w-2 h-2 rounded-full ${
-                  socketConnected ? "bg-emerald-400 animate-pulse" : "bg-amber-400"
-                }`}
-              />
-              <span className="text-slate-300">
-                {socketConnected ? "Stream Active" : "Reconnecting"}
+  return (
+    <div className="min-h-screen flex bg-[#f4f7fb] text-slate-900">
+      {/* Desktop Left Sidebar (matching mockup) */}
+      <aside className="hidden lg:flex w-60 bg-white border-r border-slate-200/90 flex-col justify-between shrink-0 sticky top-0 h-screen">
+        <div>
+          {/* Brand Logo */}
+          <Link href="/dashboard" className="flex items-center space-x-3 px-5 py-5 border-b border-slate-100">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-blue-600 to-sky-500 flex items-center justify-center shadow-md shadow-blue-500/20">
+              <Ship className="w-5 h-5 text-white" />
+            </div>
+            <div>
+              <span className="font-extrabold text-sm tracking-tight text-slate-900 block leading-tight">
+                Ferry Tracker
+              </span>
+              <span className="text-[11px] text-slate-500 font-medium block">
+                Vehicle Tracking
               </span>
             </div>
-          </div>
+          </Link>
 
-          {/* Desktop Nav Links */}
-          <div className="hidden lg:flex items-center space-x-1">
+          {/* Navigation Items */}
+          <nav className="p-3 space-y-1">
             {navLinks.map((link) => {
               const Icon = link.icon;
               const isActive = pathname === link.href;
@@ -101,35 +115,101 @@ export function Navbar({ socketConnected = false }: NavbarProps) {
                 <Link
                   key={link.href}
                   href={link.href}
-                  className={`flex items-center space-x-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition ${
+                  className={`flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all ${
                     isActive
-                      ? "bg-sky-600/20 text-sky-400 border border-sky-500/30"
-                      : "text-slate-300 hover:bg-slate-800 hover:text-white"
+                      ? "bg-blue-600 text-white shadow-md shadow-blue-600/25"
+                      : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                   }`}
                 >
-                  <Icon className="w-3.5 h-3.5" />
+                  <Icon className={`w-4 h-4 ${isActive ? "text-white" : "text-slate-400"}`} />
                   <span>{link.label}</span>
                 </Link>
               );
             })}
+          </nav>
+        </div>
+
+        {/* Bottom System Status Card */}
+        <div className="p-4">
+          <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-3.5 space-y-1.5">
+            <div className="flex items-center space-x-2">
+              <span
+                className={`w-2.5 h-2.5 rounded-full ${
+                  socketConnected ? "bg-emerald-500 animate-pulse" : "bg-amber-500"
+                }`}
+              />
+              <span className="text-xs font-bold text-slate-800">
+                {socketConnected ? "System Online" : "Reconnecting"}
+              </span>
+            </div>
+            <div className="text-[11px] text-slate-500 flex items-center justify-between">
+              <span>Last Update</span>
+              <span className="font-mono font-semibold text-slate-700">{lastUpdateTime || "--:--:--"}</span>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      {/* Main Column: Top Header + Content */}
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* Top Header Bar */}
+        <header className="h-16 bg-white/95 backdrop-blur border-b border-slate-200/90 px-4 sm:px-6 flex items-center justify-between sticky top-0 z-30">
+          <div className="flex items-center space-x-3">
+            {/* Mobile Menu Button */}
+            <button
+              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+              className="lg:hidden p-2 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200"
+              aria-label="Toggle menu"
+            >
+              {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            </button>
+
+            <div className="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center shadow-sm shadow-blue-600/20">
+              <Truck className="w-5 h-5 text-white" />
+            </div>
+            <div>
+              <div className="flex items-center space-x-2.5">
+                <h1 className="font-extrabold text-base sm:text-lg text-slate-900 tracking-tight leading-none">
+                  Ferry Tracker
+                </h1>
+                <span className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  <span>Live</span>
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-500 font-medium hidden sm:block mt-0.5">
+                Port Container Terminal • Hambantota International Port (HIPG)
+              </p>
+            </div>
           </div>
 
-          {/* User profile & actions */}
-          <div className="hidden md:flex items-center space-x-3">
+          {/* Right User & Notifications */}
+          <div className="flex items-center space-x-3">
+            <Link
+              href="/audit"
+              className="relative p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition"
+              title="Notifications & Audit Logs"
+            >
+              <Bell className="w-4 h-4" />
+            </Link>
+
             {currentUser ? (
-              <div className="flex items-center space-x-3">
-                <div className="text-right">
-                  <span className="text-xs font-bold text-white block leading-tight">
+              <div className="flex items-center space-x-2.5 pl-2 border-l border-slate-200">
+                <div className="w-8 h-8 rounded-full bg-blue-600 text-white font-bold text-xs flex items-center justify-center shadow-sm">
+                  {initials}
+                </div>
+                <div className="hidden sm:block text-left">
+                  <span className="text-xs font-bold text-slate-800 block leading-tight">
                     {currentUser.fullName}
                   </span>
-                  <span className="text-[10px] uppercase font-mono font-bold px-1.5 py-0.2 rounded bg-sky-950 text-sky-400 border border-sky-800">
+                  <span className="text-[10px] uppercase font-semibold text-slate-500 block">
                     {currentUser.role}
                   </span>
                 </div>
                 <button
                   onClick={handleLogout}
-                  className="p-2 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-rose-400 rounded-lg transition"
-                  title="Logout"
+                  className="p-2 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-500 hover:text-rose-600 transition"
+                  title="Sign Out"
                 >
                   <LogOut className="w-4 h-4" />
                 </button>
@@ -137,74 +217,41 @@ export function Navbar({ socketConnected = false }: NavbarProps) {
             ) : (
               <Link
                 href="/login"
-                className="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-bold transition shadow"
+                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition shadow-sm"
               >
                 Sign In
               </Link>
             )}
           </div>
+        </header>
 
-          {/* Mobile hamburger */}
-          <div className="lg:hidden flex items-center space-x-2">
-            <button
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="p-2 rounded-lg bg-slate-800 text-slate-300 hover:text-white"
-            >
-              {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Mobile Menu Dropdown */}
-      {mobileMenuOpen && (
-        <div className="lg:hidden border-t border-slate-800 bg-slate-900 px-4 pt-2 pb-4 space-y-1">
-          {navLinks.map((link) => {
-            const Icon = link.icon;
-            const isActive = pathname === link.href;
-            return (
-              <Link
-                key={link.href}
-                href={link.href}
-                onClick={() => setMobileMenuOpen(false)}
-                className={`flex items-center space-x-2 px-3 py-2.5 rounded-lg text-sm font-semibold ${
-                  isActive
-                    ? "bg-sky-600/20 text-sky-400 border border-sky-500/30"
-                    : "text-slate-300 hover:bg-slate-800"
-                }`}
-              >
-                <Icon className="w-4 h-4" />
-                <span>{link.label}</span>
-              </Link>
-            );
-          })}
-
-          <div className="pt-3 border-t border-slate-800 flex items-center justify-between">
-            {currentUser ? (
-              <>
-                <div>
-                  <span className="text-xs font-bold text-white block">{currentUser.fullName}</span>
-                  <span className="text-[10px] text-sky-400 uppercase font-mono">{currentUser.role}</span>
-                </div>
-                <button
-                  onClick={handleLogout}
-                  className="px-3 py-1.5 bg-rose-950 text-rose-300 rounded-lg text-xs font-semibold border border-rose-800"
+        {/* Mobile Drawer Menu */}
+        {mobileMenuOpen && (
+          <div className="lg:hidden bg-white border-b border-slate-200 px-4 py-3 space-y-1 z-20">
+            {navLinks.map((link) => {
+              const Icon = link.icon;
+              const isActive = pathname === link.href;
+              return (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={`flex items-center space-x-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold ${
+                    isActive
+                      ? "bg-blue-600 text-white"
+                      : "text-slate-700 hover:bg-slate-100"
+                  }`}
                 >
-                  Sign Out
-                </button>
-              </>
-            ) : (
-              <Link
-                href="/login"
-                className="w-full py-2 bg-sky-600 text-white text-center rounded-lg text-xs font-bold"
-              >
-                Sign In
-              </Link>
-            )}
+                  <Icon className="w-4 h-4" />
+                  <span>{link.label}</span>
+                </Link>
+              );
+            })}
           </div>
-        </div>
-      )}
-    </nav>
+        )}
+
+        <main className="flex-1 flex flex-col min-w-0">{children}</main>
+      </div>
+    </div>
   );
 }
-

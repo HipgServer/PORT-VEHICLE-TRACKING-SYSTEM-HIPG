@@ -23,8 +23,8 @@ export default function LoginPage() {
   // Load saved default driver details on mount
   useEffect(() => {
     if (typeof window !== "undefined") {
-      const savedName = localStorage.getItem("peri_saved_driver_name");
-      const savedPerry = localStorage.getItem("peri_saved_perry_no");
+      const savedName = localStorage.getItem("ferry_saved_driver_name") || localStorage.getItem("peri_saved_driver_name");
+      const savedPerry = localStorage.getItem("ferry_saved_ferry_no") || localStorage.getItem("peri_saved_perry_no");
       if (savedName) setDriverName(savedName);
       if (savedPerry) setPerryNo(savedPerry);
     }
@@ -44,13 +44,13 @@ export default function LoginPage() {
       // Save details to localStorage so they are remembered as default for future logins
       if (typeof window !== "undefined") {
         if (rememberMe) {
-          localStorage.setItem("peri_saved_driver_name", driverName.trim());
+          localStorage.setItem("ferry_saved_driver_name", driverName.trim());
           if (perryNo.trim()) {
-            localStorage.setItem("peri_saved_perry_no", perryNo.trim().toUpperCase());
+            localStorage.setItem("ferry_saved_ferry_no", perryNo.trim().toUpperCase());
           }
         }
         if (perryNo.trim()) {
-          sessionStorage.setItem("driver_prefill_perry", perryNo.trim().toUpperCase());
+          sessionStorage.setItem("driver_prefill_ferry", perryNo.trim().toUpperCase());
         }
       }
 
@@ -114,7 +114,7 @@ export default function LoginPage() {
             <Truck className="w-8 h-8 text-white" />
           </div>
           <h1 className="text-2xl font-black text-white tracking-tight">
-            PERI TRACKER
+            FERRY TRACKER
           </h1>
           <p className="text-xs text-sky-400 font-mono">
             Hambantota International Port (HIPG)
@@ -169,7 +169,7 @@ export default function LoginPage() {
             <div className="border-b border-slate-800 pb-3">
               <h3 className="font-bold text-sm text-emerald-400">Driver Portal Access</h3>
               <p className="text-[11px] text-slate-400 mt-0.5">
-                Enter your full name and assigned Perry number to begin live GPS tracking.
+                Enter your full name and assigned Ferry number to begin live GPS tracking.
               </p>
             </div>
 
@@ -193,7 +193,7 @@ export default function LoginPage() {
 
               <div>
                 <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
-                  Perry No / Vehicle Identifier
+                  Ferry No / Vehicle Identifier
                 </label>
                 <div className="relative">
                   <Truck className="absolute left-3.5 top-3 w-4 h-4 text-slate-400" />
@@ -201,7 +201,7 @@ export default function LoginPage() {
                     type="text"
                     value={perryNo}
                     onChange={(e) => setPerryNo(e.target.value)}
-                    placeholder="e.g. PERI-01 or TT-101"
+                    placeholder="e.g. FERRY-01 or PM-12"
                     className="w-full pl-10 pr-3.5 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                   />
                 </div>

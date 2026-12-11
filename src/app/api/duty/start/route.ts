@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { authenticateRequest } from "@/lib/auth/middleware";
 import { connectDB } from "@/lib/db/connection";
 import { Vehicle, Driver, DutySession, LatestLocation, AuditLog, User } from "@/lib/db/models";
+import { broadcastVehicleLocation } from "@/lib/socket/server";
 import { Types } from "mongoose";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +15,7 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const { vehicleId, perryNo, vehicleNumber, driverName, latitude, longitude, forceRestart } = body;
+    const { vehicleId, ferryNo, perryNo, vehicleNumber, driverName, latitude, longitude, forceRestart } = body;
 
     await connectDB();
 
@@ -32,9 +33,9 @@ export async function POST(req: NextRequest) {
       await User.findByIdAndUpdate(driver.userId, { fullName: driverName.trim() });
     }
 
-    // 2. Resolve Vehicle / Perry No
+    // 2. Resolve Vehicle / Ferry No
     let vehicle = null;
-    const cleanPerry = (perryNo || vehicleNumber || "").toUpperCase().trim();
+    const cleanPerry = (ferryNo || perryNo || vehicleNumber || "").toUpperCase().trim();
 
     if (cleanPerry) {
       vehicle = await Vehicle.findOne({ vehicleNumber: cleanPerry });
@@ -54,7 +55,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (!vehicle) {
-      return NextResponse.json({ error: "Perry No or Vehicle is required" }, { status: 400 });
+      return NextResponse.json({ error: "Ferry No or Vehicle is required" }, { status: 400 });
     }
 
     // 3. Check existing duty sessions for this driver
@@ -108,7 +109,7 @@ export async function POST(req: NextRequest) {
       } else {
         return NextResponse.json(
           {
-            error: `Perry No ${vehicle.vehicleNumber} is currently assigned to another driver.`,
+            error: `Ferry No ${vehicle.vehicleNumber} is currently assigned to another driver.`,
             canForceRestart: true,
           },
           { status: 409 }
@@ -144,7 +145,11 @@ export async function POST(req: NextRequest) {
       status: "active",
     });
 
-    // 7. Update LatestLocation tracking status
+    // 7. Update LatestLocation tracking status & broadcast immediately
+    const finalCoords: [number, number] = startLocation
+      ? (startLocation.coordinates as [number, number])
+      : [81.0940, 6.1235];
+
     await LatestLocation.findOneAndUpdate(
       { vehicleId: vehicle._id },
       {
@@ -152,10 +157,24 @@ export async function POST(req: NextRequest) {
         dutySessionId: dutySession._id,
         trackingStatus: "ONLINE",
         lastAcceptedGpsTime: new Date(),
-        location: startLocation || { type: "Point", coordinates: [81.0940, 6.1235] },
+        location: { type: "Point", coordinates: finalCoords },
       },
       { upsert: true }
     );
+
+    broadcastVehicleLocation({
+      vehicleId: vehicle._id.toString(),
+      vehicleNumber: vehicle.vehicleNumber,
+      coordinates: finalCoords,
+      speed: 0,
+      heading: 0,
+      accuracy: 10,
+      timestamp: new Date().toISOString(),
+      trackingStatus: "ONLINE",
+      dutyStatus: "DUTY_ACTIVE",
+      driverId: driver._id.toString(),
+      driverName: driverName || auth.user.fullName,
+    });
 
     // 8. Audit Log
     await AuditLog.create({

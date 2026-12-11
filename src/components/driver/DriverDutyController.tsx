@@ -66,13 +66,17 @@ export function DriverDutyController({
   useEffect(() => {
     if (typeof window !== "undefined") {
       const storedPerry =
+        sessionStorage.getItem("driver_prefill_ferry") ||
         sessionStorage.getItem("driver_prefill_perry") ||
+        localStorage.getItem("ferry_saved_ferry_no") ||
         localStorage.getItem("peri_saved_perry_no");
       if (storedPerry && !perryNo) {
         setPerryNo(storedPerry);
       }
 
-      const storedName = localStorage.getItem("peri_saved_driver_name");
+      const storedName =
+        localStorage.getItem("ferry_saved_driver_name") ||
+        localStorage.getItem("peri_saved_driver_name");
       if (storedName && (!driverName || driverName === "Driver")) {
         setDriverName(storedName);
       }
@@ -176,7 +180,7 @@ export function DriverDutyController({
 
   const handleStartDuty = async () => {
     if (!perryNo.trim()) {
-      setErrorMsg("Please enter your Perry No or Vehicle Identifier.");
+      setErrorMsg("Please enter your Ferry No or Vehicle Identifier.");
       return;
     }
 
@@ -223,9 +227,9 @@ export function DriverDutyController({
 
       // Save defaults to localStorage for quick restarts
       if (typeof window !== "undefined") {
-        localStorage.setItem("peri_saved_perry_no", perryNo.trim().toUpperCase());
+        localStorage.setItem("ferry_saved_ferry_no", perryNo.trim().toUpperCase());
         if (driverName.trim()) {
-          localStorage.setItem("peri_saved_driver_name", driverName.trim());
+          localStorage.setItem("ferry_saved_driver_name", driverName.trim());
         }
       }
 
@@ -301,7 +305,7 @@ export function DriverDutyController({
               </span>
             </div>
             <p className="text-xs text-sky-400 font-mono font-bold mt-0.5">
-              Perry No: {activeSession?.vehicleId?.vehicleNumber || perryNo || "Not Selected"}
+              Ferry No: {activeSession?.vehicleId?.vehicleNumber || perryNo || "Not Selected"}
             </p>
           </div>
         </div>
@@ -392,14 +396,14 @@ export function DriverDutyController({
           <div className="border-b border-slate-800 pb-2">
             <h3 className="font-bold text-sm text-white">Vehicle & Driver Information</h3>
             <p className="text-[11px] text-slate-400">
-              Enter your assigned Perry number to connect live tracking.
+              Enter your assigned Ferry number to connect live tracking.
             </p>
           </div>
 
           <div className="space-y-3">
             <div>
               <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1">
-                Perry No / Vehicle Identifier *
+                Ferry No / Vehicle Identifier *
               </label>
               <div className="relative">
                 <Truck className="absolute left-3.5 top-3 w-4 h-4 text-slate-400" />
@@ -408,7 +412,7 @@ export function DriverDutyController({
                   required
                   value={perryNo}
                   onChange={(e) => setPerryNo(e.target.value.toUpperCase())}
-                  placeholder="e.g. PERI-01 or TT-101"
+                  placeholder="e.g. FERRY-01 or PM-12"
                   className="w-full pl-10 pr-3.5 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-sm font-bold text-white uppercase placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
@@ -504,6 +508,28 @@ export function DriverDutyController({
               </div>
               <p className="text-xl font-bold">
                 {lastSample ? `${lastSample.accuracy.toFixed(1)} m` : "Calibrating..."}
+              </p>
+            </div>
+
+            <div className="p-3 bg-slate-800/60 rounded-xl border border-slate-800">
+              <div className="flex items-center space-x-1.5 text-slate-400 text-xs mb-1">
+                <MapPin className="w-3.5 h-3.5 text-blue-400" />
+                <span>Live Coordinates</span>
+              </div>
+              <p className="text-xs font-mono font-semibold text-slate-200">
+                {lastSample
+                  ? `${lastSample.latitude.toFixed(5)}, ${lastSample.longitude.toFixed(5)}`
+                  : "Waiting for GPS fix..."}
+              </p>
+            </div>
+
+            <div className="p-3 bg-slate-800/60 rounded-xl border border-slate-800">
+              <div className="flex items-center space-x-1.5 text-slate-400 text-xs mb-1">
+                <Database className="w-3.5 h-3.5 text-amber-400" />
+                <span>Sync Queue</span>
+              </div>
+              <p className="text-xs font-semibold text-slate-200">
+                {pendingCount === 0 ? "All synced" : `${pendingCount} pending`}
               </p>
             </div>
           </div>

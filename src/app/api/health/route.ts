@@ -22,7 +22,7 @@ export async function GET() {
     {
       status: isHealthy ? "healthy" : "degraded",
       timestamp: new Date().toISOString(),
-      service: "Port Vehicle & Yard Tracking Management System (Peri Tracker)",
+      service: "Port Vehicle & Yard Tracking Management System (Ferry Tracker)",
       version: "1.0.0",
       database: {
         status: dbStatus,
