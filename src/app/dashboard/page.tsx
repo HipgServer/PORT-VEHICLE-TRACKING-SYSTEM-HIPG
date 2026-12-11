@@ -95,7 +95,7 @@ export default function DashboardPage() {
 
   useEffect(() => {
     fetchDashboardData();
-    const pollInterval = isConnected ? 15000 : 3000;
+    const pollInterval = isConnected ? 8000 : 2000;
     const interval = setInterval(fetchDashboardData, pollInterval);
     return () => clearInterval(interval);
   }, [fetchDashboardData, isConnected]);

@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { io, Socket } from "socket.io-client";
 import { ServerToClientEvents, ClientToServerEvents } from "@/lib/types";
 
 export function usePortSocket() {
-  const socketRef = useRef<Socket<ServerToClientEvents, ClientToServerEvents> | null>(null);
+  const [socket, setSocket] = useState<Socket<ServerToClientEvents, ClientToServerEvents> | null>(
+    null
+  );
   const [isConnected, setIsConnected] = useState(false);
 
   useEffect(() => {
@@ -13,37 +15,37 @@ export function usePortSocket() {
       process.env.NEXT_PUBLIC_SOCKET_URL ||
       (typeof window !== "undefined" ? window.location.origin : "http://localhost:3000");
 
-    const socket: Socket<ServerToClientEvents, ClientToServerEvents> = io(socketUrl, {
+    const socketInstance: Socket<ServerToClientEvents, ClientToServerEvents> = io(socketUrl, {
       path: "/socket.io/",
-      reconnectionAttempts: 3,
-      reconnectionDelay: 2000,
-      timeout: 4000,
+      reconnection: true,
+      reconnectionAttempts: Infinity,
+      reconnectionDelay: 1500,
+      timeout: 5000,
       autoConnect: true,
       transports: ["websocket", "polling"],
     });
 
-    socket.on("connect", () => {
-      console.log("[Socket.IO] Connected to port tracker stream:", socket.id);
+    socketInstance.on("connect", () => {
+      console.log("[Socket.IO] Connected to ferry tracker stream:", socketInstance.id);
       setIsConnected(true);
-      socket.emit("subscribe:fleet");
+      socketInstance.emit("subscribe:fleet");
     });
 
-    socket.on("disconnect", () => {
+    socketInstance.on("disconnect", () => {
       console.log("[Socket.IO] Disconnected from stream");
       setIsConnected(false);
     });
 
-    socketRef.current = socket;
+    setSocket(socketInstance);
 
     return () => {
-      socket.disconnect();
-      socketRef.current = null;
+      socketInstance.disconnect();
+      setSocket(null);
     };
   }, []);
 
   return {
-    socket: socketRef.current,
+    socket,
     isConnected,
   };
 }
-

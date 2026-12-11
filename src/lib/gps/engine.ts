@@ -27,6 +27,7 @@ export class GPSTrackingEngine {
   private uploadBackoffMs: number = 1000;
   private isUploading: boolean = false;
   private suspensionTimer: any = null;
+  private activePollTimer: any = null;
 
   constructor(config: GpsEngineConfig) {
     this.config = {
@@ -35,9 +36,9 @@ export class GPSTrackingEngine {
       dutySessionId: config.dutySessionId,
       deviceId: config.deviceId || "PWA-BROWSER-GPS",
       maxAccuracyMeters: config.maxAccuracyMeters ?? 2500,
-      movingIntervalMs: config.movingIntervalMs ?? 4000,
-      idleIntervalMs: config.idleIntervalMs ?? 15000,
-      parkedIntervalMs: config.parkedIntervalMs ?? 30000,
+      movingIntervalMs: config.movingIntervalMs ?? 2000,
+      idleIntervalMs: config.idleIntervalMs ?? 5000,
+      parkedIntervalMs: config.parkedIntervalMs ?? 8000,
       onStatusChange: config.onStatusChange || (() => {}),
       onLocationSampled: config.onLocationSampled || (() => {}),
       onPendingQueueCountChange: config.onPendingQueueCountChange || (() => {}),
@@ -91,6 +92,19 @@ export class GPSTrackingEngine {
 
       // Start separate upload worker loop
       this.startUploadLoop();
+
+      // Active fallback poll every 3s in case browser throttles watchPosition
+      this.activePollTimer = setInterval(() => {
+        if (!this.isRunning) return;
+        if (Date.now() - this.lastSampledTime >= 3500 && navigator.geolocation) {
+          navigator.geolocation.getCurrentPosition(
+            (pos) => this.handleGeolocationSuccess(pos),
+            () => {},
+            { enableHighAccuracy: true, maximumAge: 1000, timeout: 4000 }
+          );
+        }
+      }, 3000);
+
       return true;
     } catch (err: any) {
       this.setStatus("GPS_UNAVAILABLE", err.message);
@@ -113,6 +127,11 @@ export class GPSTrackingEngine {
     if (this.uploadTimer) {
       clearTimeout(this.uploadTimer);
       this.uploadTimer = null;
+    }
+
+    if (this.activePollTimer) {
+      clearInterval(this.activePollTimer);
+      this.activePollTimer = null;
     }
 
     this.setStatus("DUTY_ENDED");
@@ -211,7 +230,7 @@ export class GPSTrackingEngine {
       dutySessionId: this.config.dutySessionId,
       latitude: coords.latitude,
       longitude: coords.longitude,
-      accuracy: Math.round(coords.accuracy * 10) / 10,
+      accuracy: Math.max(1, Math.round(coords.accuracy * 10) / 10),
       speed: Math.round(computedSpeedKmh * 10) / 10,
       heading: computedHeading,
       timestamp: new Date(position.timestamp).toISOString(),

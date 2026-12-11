@@ -326,12 +326,17 @@ export function PortMap({
         el.className = "cursor-pointer transition-transform duration-300";
         el.innerHTML = `
           <div class="relative flex flex-col items-center group">
-            <div class="marker-circle w-9 h-9 rounded-full border-2 border-white shadow-lg flex items-center justify-center font-bold text-[11px] text-white transition-all" style="background-color: ${markerColor}">
+            ${
+              v.trackingStatus === "ONLINE"
+                ? `<span class="absolute -inset-1 rounded-full animate-ping opacity-40" style="background-color: ${markerColor}"></span>`
+                : ""
+            }
+            <div class="marker-circle relative w-9 h-9 rounded-full border-2 border-white shadow-lg flex items-center justify-center font-bold text-[11px] text-white transition-all" style="background-color: ${markerColor}">
               <div class="marker-arrow transform transition-transform" style="transform: rotate(${heading}deg)">
                 ▲
               </div>
             </div>
-            <div class="marker-label mt-1 px-2 py-0.5 bg-slate-900/90 text-white rounded-md text-[10px] font-bold tracking-wide whitespace-nowrap shadow-md border border-white/20">
+            <div class="marker-label relative mt-1 px-2 py-0.5 bg-slate-900/90 text-white rounded-md text-[10px] font-bold tracking-wide whitespace-nowrap shadow-md border border-white/20">
               ${v.vehicleNumber}
             </div>
           </div>
@@ -391,16 +396,17 @@ export function PortMap({
     if (lng != null && lat != null) {
       const prev = lastPannedRef.current;
       const isNewSelection = !prev || prev.id !== selectedVehicleId;
+      const movedOutOfView = !map.getBounds().contains([lng, lat]);
       const movedFar =
-        prev && (Math.abs(prev.lng - lng) > 0.002 || Math.abs(prev.lat - lat) > 0.002);
+        prev && (Math.abs(prev.lng - lng) > 0.0008 || Math.abs(prev.lat - lat) > 0.0008);
 
-      if (isNewSelection || movedFar) {
+      if (isNewSelection || movedOutOfView || movedFar) {
         lastPannedRef.current = { id: selectedVehicleId, lng, lat };
         map.flyTo({
           center: [lng, lat],
           zoom: Math.max(map.getZoom(), 15.8),
           essential: true,
-          duration: 800,
+          duration: 600,
         });
       }
     }
