@@ -29,6 +29,8 @@ export class GPSTrackingEngine {
   private suspensionTimer: any = null;
   private activePollTimer: any = null;
   private wakeLock: any = null;
+  private audioCtx: AudioContext | null = null;
+  private keepAliveGain: GainNode | null = null;
 
   constructor(config: GpsEngineConfig) {
     this.config = {
@@ -65,8 +67,9 @@ export class GPSTrackingEngine {
       this.isRunning = true;
       this.setStatus("TRACKING_ACTIVE");
 
-      // Request Screen Wake Lock so the phone stays awake during duty
+      // Request Screen Wake Lock & start silent audio keep-alive so mobile browsers resist suspending JS
       this.requestWakeLock();
+      this.startBackgroundAudioKeepAlive();
 
       // Immediately acquire first fix (with low-accuracy fallback if high-accuracy times out)
       navigator.geolocation.getCurrentPosition(
@@ -139,6 +142,7 @@ export class GPSTrackingEngine {
     }
 
     this.releaseWakeLock();
+    this.stopBackgroundAudioKeepAlive();
 
     this.setStatus("DUTY_ENDED");
   }
@@ -332,6 +336,46 @@ export class GPSTrackingEngine {
     }
   }
 
+  private startBackgroundAudioKeepAlive(): void {
+    try {
+      if (typeof window === "undefined") return;
+      const AudioContextClass =
+        window.AudioContext || (window as any).webkitAudioContext;
+      if (!AudioContextClass || this.audioCtx) return;
+
+      const ctx = new AudioContextClass();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      gain.gain.value = 0.0001; // Virtually silent keep-alive
+      osc.frequency.value = 1;
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      if (ctx.state === "suspended") {
+        ctx.resume().catch(() => {});
+      }
+      this.audioCtx = ctx;
+      this.keepAliveGain = gain;
+    } catch {
+      // Ignore if AudioContext is blocked
+    }
+  }
+
+  private stopBackgroundAudioKeepAlive(): void {
+    try {
+      if (this.keepAliveGain) {
+        this.keepAliveGain.disconnect();
+        this.keepAliveGain = null;
+      }
+      if (this.audioCtx) {
+        this.audioCtx.close().catch(() => {});
+        this.audioCtx = null;
+      }
+    } catch {
+      // Ignore cleanup errors
+    }
+  }
+
   /**
    * Called when browser is hidden, tab switched, or suspended
    */
@@ -419,11 +463,12 @@ export class GPSTrackingEngine {
 
       await gpsOfflineQueue.markUploading(pendingRecords.map((r) => r.recordId));
 
-      // Batch upload
+      // Batch upload with keepalive so backgrounding mid-request doesn't abort it
       const response = await fetch("/api/gps/batch", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ records: pendingRecords }),
+        keepalive: true,
       });
 
       if (response.ok) {

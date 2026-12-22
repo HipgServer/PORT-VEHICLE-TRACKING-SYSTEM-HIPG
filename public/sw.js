@@ -3,7 +3,7 @@
  * Version: v1.0.4
  */
 
-const CACHE_VERSION = "ferry-v1.0.4";
+const CACHE_VERSION = "ferry-v1.0.5";
 const STATIC_CACHE_NAME = `ferry-static-${CACHE_VERSION}`;
 const DYNAMIC_CACHE_NAME = `ferry-dynamic-${CACHE_VERSION}`;
 
@@ -167,5 +167,18 @@ self.addEventListener("fetch", (event) => {
       return new Response("", { status: 408, statusText: "Network unavailable" });
     })
   );
+});
+
+// Background Sync: Notify open clients to flush queued GPS records
+self.addEventListener("sync", (event) => {
+  if (event.tag === "gps-upload-sync") {
+    event.waitUntil(
+      self.clients.matchAll({ includeUncontrolled: true }).then((clients) => {
+        clients.forEach((client) => {
+          client.postMessage({ type: "FLUSH_GPS_QUEUE" });
+        });
+      })
+    );
+  }
 });
 
